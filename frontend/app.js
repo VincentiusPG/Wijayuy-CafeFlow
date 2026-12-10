@@ -15,6 +15,70 @@ const state = {
   customerManageSearch: "",
   orderStatusFilter: "Semua",
   isCheckingOut: false,
+  demoMode: false,
+};
+
+// Fallback data statis apabila backend tidak terjangkau (mis. preview PaaS frontend-only di Vercel)
+const DEMO_SEED = {
+  menus: [
+    { id: 1, name: "Kopi Susu Gula Aren", category: "Kopi", price: 24000, stock: 35 },
+    { id: 2, name: "Iced Americano", category: "Kopi", price: 20000, stock: 40 },
+    { id: 3, name: "Caramel Macchiato", category: "Kopi", price: 32000, stock: 22 },
+    { id: 4, name: "Cafe Latte", category: "Kopi", price: 28000, stock: 25 },
+    { id: 5, name: "Matcha Latte", category: "Non-Kopi", price: 29000, stock: 18 },
+    { id: 6, name: "Signature Chocolate", category: "Non-Kopi", price: 26000, stock: 20 },
+    { id: 7, name: "Iced Lychee Tea", category: "Non-Kopi", price: 22000, stock: 30 },
+    { id: 8, name: "Butter Croissant", category: "Makanan", price: 25000, stock: 15 },
+    { id: 9, name: "Choco Banana Bread", category: "Makanan", price: 22000, stock: 12 },
+    { id: 10, name: "Chicken Katsu Rice Bowl", category: "Makanan", price: 42000, stock: 10 },
+  ],
+  customers: [
+    { id: 1, name: "Andi Pratama", phone: "0812-3456-7890", email: "andi.pratama@example.com" },
+    { id: 2, name: "Siti Rahmawati", phone: "0813-9876-5432", email: "siti.rahma@example.com" },
+    { id: 3, name: "Budi Santoso", phone: "0856-1122-3344", email: "budi.santoso@example.com" },
+    { id: 4, name: "Dewita Sari", phone: "0878-5566-7788", email: "dewita.sari@example.com" },
+  ],
+  orders: [
+    {
+      id: 1,
+      customer_id: 1,
+      items: [
+        { menu_id: 1, menu_name: "Kopi Susu Gula Aren", quantity: 2, price: 24000, subtotal: 48000 },
+        { menu_id: 8, menu_name: "Butter Croissant", quantity: 1, price: 25000, subtotal: 25000 },
+      ],
+      total_price: 73000,
+      status: "Done",
+      created_at: "2026-12-10T02:15:00+00:00",
+    },
+    {
+      id: 2,
+      customer_id: 2,
+      items: [
+        { menu_id: 5, menu_name: "Matcha Latte", quantity: 1, price: 29000, subtotal: 29000 },
+        { menu_id: 10, menu_name: "Chicken Katsu Rice Bowl", quantity: 1, price: 42000, subtotal: 42000 },
+      ],
+      total_price: 71000,
+      status: "Pending",
+      created_at: "2026-12-10T05:30:00+00:00",
+    },
+    {
+      id: 3,
+      customer_id: 3,
+      items: [
+        { menu_id: 2, menu_name: "Iced Americano", quantity: 3, price: 20000, subtotal: 60000 },
+      ],
+      total_price: 60000,
+      status: "Done",
+      created_at: "2026-12-10T06:10:00+00:00",
+    },
+  ],
+};
+
+const demoStore = {
+  menus: DEMO_SEED.menus.map((m) => ({ ...m })),
+  customers: DEMO_SEED.customers.map((c) => ({ ...c })),
+  orders: DEMO_SEED.orders.map((o) => ({ ...o, items: o.items.map((i) => ({ ...i })) })),
+  nextIds: { menu: 11, customer: 5, order: 4 },
 };
 
 // ==========================================
@@ -60,7 +124,127 @@ function extractErrorMessage(payload, fallback = "Terjadi kesalahan pada server.
   return payload.message || fallback;
 }
 
+function demoApiRequest(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const body = options.body ? JSON.parse(options.body) : null;
+
+  if (path === "/health") {
+    return { status: "ok", hostname: "vercel-static-demo" };
+  }
+  if (path === "/api/menus" && method === "GET") {
+    return demoStore.menus.map((m) => ({ ...m }));
+  }
+  if (path === "/api/menus" && method === "POST") {
+    const newMenu = { id: demoStore.nextIds.menu++, ...body };
+    demoStore.menus.push(newMenu);
+    return { ...newMenu };
+  }
+  const menuMatch = path.match(/^\/api\/menus\/(\d+)$/);
+  if (menuMatch) {
+    const id = Number(menuMatch[1]);
+    const idx = demoStore.menus.findIndex((m) => m.id === id);
+    if (idx === -1) throw new Error(`Menu #${id} tidak ditemukan.`);
+    if (method === "PUT") {
+      demoStore.menus[idx] = { ...demoStore.menus[idx], ...body };
+      return { ...demoStore.menus[idx] };
+    }
+    if (method === "DELETE") {
+      demoStore.menus.splice(idx, 1);
+      return { deleted_id: id };
+    }
+  }
+
+  if (path === "/api/customers" && method === "GET") {
+    return demoStore.customers.map((c) => ({ ...c }));
+  }
+  if (path === "/api/customers" && method === "POST") {
+    const newCustomer = { id: demoStore.nextIds.customer++, ...body };
+    demoStore.customers.push(newCustomer);
+    return { ...newCustomer };
+  }
+  const custOrdersMatch = path.match(/^\/api\/customers\/(\d+)\/orders$/);
+  if (custOrdersMatch && method === "GET") {
+    const id = Number(custOrdersMatch[1]);
+    const customer = demoStore.customers.find((c) => c.id === id);
+    if (!customer) throw new Error(`Pelanggan #${id} tidak ditemukan.`);
+    const orders = demoStore.orders.filter((o) => o.customer_id === id).sort((a, b) => b.id - a.id);
+    const total_spent = orders.filter((o) => o.status !== "Cancelled").reduce((s, o) => s + o.total_price, 0);
+    return { customer, total_orders: orders.length, total_spent, orders };
+  }
+  const custMatch = path.match(/^\/api\/customers\/(\d+)$/);
+  if (custMatch) {
+    const id = Number(custMatch[1]);
+    const idx = demoStore.customers.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error(`Pelanggan #${id} tidak ditemukan.`);
+    if (method === "PUT") {
+      demoStore.customers[idx] = { ...demoStore.customers[idx], ...body };
+      return { ...demoStore.customers[idx] };
+    }
+    if (method === "DELETE") {
+      demoStore.customers.splice(idx, 1);
+      return { deleted_id: id };
+    }
+  }
+
+  if (path === "/api/orders" && method === "GET") {
+    return [...demoStore.orders].sort((a, b) => b.id - a.id);
+  }
+  if (path === "/api/orders" && method === "POST") {
+    const customer = demoStore.customers.find((c) => c.id === body.customer_id);
+    if (!customer) throw new Error("Pelanggan tidak ditemukan.");
+    const items = body.items.map((it) => {
+      const menu = demoStore.menus.find((m) => m.id === it.menu_id);
+      if (!menu || menu.stock < it.quantity) throw new Error(`Stok '${menu ? menu.name : it.menu_id}' tidak mencukupi.`);
+      menu.stock -= it.quantity;
+      return {
+        menu_id: menu.id,
+        menu_name: menu.name,
+        quantity: it.quantity,
+        price: menu.price,
+        subtotal: menu.price * it.quantity,
+      };
+    });
+    const newOrder = {
+      id: demoStore.nextIds.order++,
+      customer_id: customer.id,
+      items,
+      total_price: items.reduce((s, i) => s + i.subtotal, 0),
+      status: "Pending",
+      created_at: new Date().toISOString(),
+    };
+    demoStore.orders.push(newOrder);
+    return newOrder;
+  }
+  const orderMatch = path.match(/^\/api\/orders\/(\d+)$/);
+  if (orderMatch) {
+    const id = Number(orderMatch[1]);
+    const idx = demoStore.orders.findIndex((o) => o.id === id);
+    if (idx === -1) throw new Error(`Pesanan #${id} tidak ditemukan.`);
+    if (method === "PUT") {
+      const oldStatus = demoStore.orders[idx].status;
+      const newStatus = body.status;
+      if (oldStatus !== "Cancelled" && newStatus === "Cancelled") {
+        demoStore.orders[idx].items.forEach((it) => {
+          const m = demoStore.menus.find((x) => x.id === it.menu_id);
+          if (m) m.stock += it.quantity;
+        });
+      }
+      demoStore.orders[idx].status = newStatus;
+      return { ...demoStore.orders[idx] };
+    }
+    if (method === "DELETE") {
+      demoStore.orders.splice(idx, 1);
+      return { deleted_id: id };
+    }
+  }
+  throw new Error("Endpoint demo tidak ditemukan.");
+}
+
 async function apiRequest(path, options = {}) {
+  if (state.demoMode) {
+    return demoApiRequest(path, options);
+  }
+
   const url = `${API_BASE_URL}${path}`;
   const config = {
     headers: {
@@ -155,6 +339,7 @@ function closeModal(modalId) {
 async function checkHealth() {
   const desktopBadge = document.getElementById("health-badge");
   const mobileBadge = document.getElementById("health-badge-mobile");
+  state.demoMode = false;
 
   try {
     const res = await apiRequest("/health");
@@ -165,10 +350,11 @@ async function checkHealth() {
     mobileBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700";
     mobileBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Online</span>`;
   } catch {
-    desktopBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200";
-    desktopBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>API Offline</span>`;
-    mobileBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700";
-    mobileBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Offline</span>`;
+    state.demoMode = true;
+    desktopBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200";
+    desktopBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Static Demo Mode</span>`;
+    mobileBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800";
+    mobileBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Demo</span>`;
   }
 }
 

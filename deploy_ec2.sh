@@ -25,7 +25,7 @@ df -h / | awk 'NR==1 || NR==2 {print "  " $0}'
 echo ""
 
 echo "[1/5] Memeriksa Python3, python3-venv, pip, dan curl..."
-if ! python3 -m venv --help >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+if ! python3 -m ensurepip --version >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
   sudo apt-get update -y
   sudo apt-get install -y python3 python3-venv python3-pip curl
 fi
@@ -33,17 +33,18 @@ python3 --version
 
 echo "[2/5] Menyiapkan Virtual Environment & Dependencies Backend..."
 cd "$BACKEND_DIR"
-if [ ! -d "venv" ]; then
+if [ ! -f "venv/bin/activate" ]; then
+  rm -rf venv
   python3 -m venv venv
 fi
 source venv/bin/activate
 pip install --upgrade pip -q
-pip install -r requirements.txt -q
+pip install --prefer-binary -r requirements.txt -q
 
 echo "[3/5] Menghentikan proses lama (jika ada) & menjalankan Backend FastAPI..."
 pkill -f "uvicorn main:app" >/dev/null 2>&1 || true
 nohup "$BACKEND_DIR/venv/bin/uvicorn" main:app --host 0.0.0.0 --port "$BACKEND_PORT" > "$APP_DIR/backend.log" 2>&1 &
-sleep 2
+sleep 3
 
 echo "[4/5] Menjalankan Frontend HTTP Server (Port $FRONTEND_PORT)..."
 pkill -f "http.server $FRONTEND_PORT" >/dev/null 2>&1 || true

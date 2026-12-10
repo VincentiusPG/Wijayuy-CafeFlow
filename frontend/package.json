@@ -1,0 +1,15 @@
+{
+  "name": "cafeflow-frontend",
+  "version": "1.0.0",
+  "description": "CafeFlow Front-End Web Application (Twelve-Factor App: Codebase, Dependencies, Config)",
+  "private": true,
+  "scripts": {
+    "generate-config": "node generate-config.js",
+    "dev": "node generate-config.js && serve . -l 3000",
+    "start": "serve . -l 3000"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "serve": "^14.2.4"
+  }
+}

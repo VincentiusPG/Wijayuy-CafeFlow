@@ -5,6 +5,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 
+from config import settings
 from data import (
     customers_db,
     data_lock,
@@ -29,15 +30,15 @@ from schemas import (
 )
 
 app = FastAPI(
-    title="CafeFlow API",
-    description="REST API Sistem Manajemen Pemesanan Kafe (In-Memory, Siap Cloud AWS EC2)",
+    title=settings.APP_NAME,
+    description="REST API Sistem Manajemen Pemesanan Kafe (In-Memory, Siap Cloud & Twelve-Factor Config)",
     version="1.0.0",
 )
 
-# Aktifkan CORS agar frontend di port/origin berbeda bisa berkomunikasi dengan backend
+# Aktifkan CORS berdasarkan environment variable CORS_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -50,7 +51,8 @@ app.add_middleware(
 @app.get("/", tags=["System"])
 def root():
     return {
-        "message": "Selamat datang di CafeFlow API",
+        "message": f"Selamat datang di {settings.APP_NAME}",
+        "environment": settings.APP_ENV,
         "docs": "/docs",
         "health": "/health",
     }
@@ -61,7 +63,8 @@ def health_check():
     """Endpoint Health Check untuk AWS Load Balancer / EC2 monitoring."""
     return {
         "status": "ok",
-        "service": "CafeFlow API",
+        "service": settings.APP_NAME,
+        "environment": settings.APP_ENV,
         "hostname": socket.gethostname(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -381,3 +384,9 @@ def delete_order(order_id: int):
 
         orders_db.remove(order)
         return {"message": f"Pesanan #{order_id} berhasil dihapus.", "deleted_id": order_id}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("main:app", host=settings.APP_HOST, port=settings.APP_PORT, reload=(settings.APP_ENV == "development"))
